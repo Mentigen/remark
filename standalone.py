@@ -350,6 +350,8 @@ def desktop(test=None):
             self.consume(block)
 
         def consume(self, block):
+            if self.discard:
+                return
             self.buffer.extend(block)
             if len(block) >= 2:
                 values = np.frombuffer(block[:len(block)//2*2],dtype='<i2').astype('float32')

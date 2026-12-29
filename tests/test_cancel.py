@@ -102,7 +102,16 @@ class Cancellation(unittest.TestCase):
                     with self.subTest('timer after final read'):
                         self.assertFalse(win.abort_timer.isActive())
                     cancelled = QSignalSpy(win.rec.finished)
-                    win.abort()
+                    decode.reset_mock()
+                    before = len(win.buffer)
+                    with patch.object(win.overlay, 'feed') as feed, patch.object(win.level, 'setValue') as level:
+                        win.abort()
+                        for _ in range(10):
+                            win.consume(b'AB' * 1600)
+                        self.assertFalse(cancelled)
+                        self.assertEqual(len(win.buffer), before)
+                        feed.assert_not_called()
+                        level.assert_not_called()
                     try:
                         self.assertTrue(cancelled or cancelled.wait(1500))
                     finally:
@@ -110,13 +119,12 @@ class Cancellation(unittest.TestCase):
                             win.rec.kill()
                             win.rec.waitForFinished()
                     self.assertFalse(win.buffer)
-                    decode.assert_called_once()
-                    decode.reset_mock()
+                    decode.assert_not_called()
 
-                    script = "import os; os.write(1, b'EF' * 3200)"
+                    script = "import os; os.write(1, b'EF' * 1600)"
                     end(win.record.click)
                     decode.assert_called_once()
-                    self.assertEqual(win.decode.raw, b'EF' * 3200)
+                    self.assertEqual(win.decode.raw, b'EF' * 1600)
                     win.decode.finished.emit()
                     decode.reset_mock()
 
