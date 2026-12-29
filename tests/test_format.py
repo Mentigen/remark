@@ -3,6 +3,19 @@ from formatting import format_text
 
 
 class Format(unittest.TestCase):
+    def test_prose_punctuation_after_language_names(self):
+        options = {'apps': {'editor': 'prose'}}
+        for raw, expected in (
+            ('когда выйдет C++', 'Когда выйдет C++?'),
+            ('где изучать «C#»', 'Где изучать «C#»?'),
+            ('выбрали C#', 'Выбрали C#.'),
+            ('когда выйдет C++?', 'Когда выйдет C++?'),
+            ('значение A+', 'Значение A+'),
+            ('выбрали ABC#', 'Выбрали ABC#'),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(format_text(raw, 'editor', options), expected)
+
     def test_comma_before_no_after_language_names(self):
         prose = {'apps': {'writer': 'prose'}}
         for name in ('\u0043++', '\u0043#'):

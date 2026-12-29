@@ -105,22 +105,29 @@ class Editing(unittest.TestCase):
     @patch('sys.argv', ['edit_selection.py'])
     @patch('edit_selection.subprocess.check_output')
     @patch('edit_selection.preview')
-    def test_selection_byte_limit(self, preview, read):
-        for text in ('a' * 32768, 'я' * 16384):
-            with self.subTest(character=text[0]):
-                preview.reset_mock()
-                read.return_value = text.encode() + b'a'
+    @patch('edit_selection.generate')
+    @patch('edit_selection.clean', wraps=edit.clean)
+    def test_selection_byte_limit(self, clean, generate, preview, read):
+        for text, size in (('a' * 32769, '32 769'),
+                          ('я' * 16384 + 'a', '32 769'),
+                          ('я' * 16385, '32 770')):
+            with self.subTest(size=size, first=text[0]):
+                read.return_value = text.encode()
                 with self.assertRaises(SystemExit) as error:
                     edit.main()
-                self.assertNotEqual(error.exception.code, 0)
+                self.assertEqual(str(error.exception),
+                                 f'Выделено {size} байт. Сократите текст до 32 768 байт и повторите попытку')
+                clean.assert_not_called()
+                generate.assert_not_called()
                 preview.assert_not_called()
-                message = str(error.exception).lower()
-                self.assertIn('32768 bytes', message)
-                self.assertIn('shorten', message)
-                self.assertNotIn('model', message)
 
+        for text in ('a' * 32768, 'я' * 16384):
+            with self.subTest(character=text[0]):
+                clean.reset_mock()
+                preview.reset_mock()
                 read.return_value = text.encode()
                 edit.main()
+                clean.assert_called_once_with(text)
                 preview.assert_called_once_with(text, text)
 
     def test_cleanup(self):

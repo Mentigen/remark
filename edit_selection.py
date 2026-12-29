@@ -7,6 +7,9 @@ import subprocess
 import sys
 
 
+MAX_SELECTION_BYTES = 32768
+
+
 def clean(text):
     text = re.sub(r'(?iu)\b(\w+)(?:[ \t]+\1\b)+', r'\1', text)
     return re.sub(r'[ \t]+([.,!?])', r'\1', text)
@@ -95,8 +98,10 @@ def main():
             sys.exit('За 3 секунды не удалось прочитать выделение. Выделите текст ещё раз и повторите попытку')
         except FileNotFoundError:
             sys.exit('Команда wl-paste не найдена. Проверьте установку wl-clipboard и PATH')
-        if len(raw) > 32768:
-            sys.exit('Shorten the selection to 32768 bytes or fewer')
+        if len(raw) > MAX_SELECTION_BYTES:
+            size = f'{len(raw):_}'.replace('_', '\u202f')
+            limit = f'{MAX_SELECTION_BYTES:_}'.replace('_', '\u202f')
+            sys.exit(f'Выделено {size} байт. Сократите текст до {limit} байт и повторите попытку')
         if not raw.strip():
             sys.exit('Выделите текст и повторите попытку')
         text = raw.decode()

@@ -54,6 +54,28 @@ class VocabularyImport(unittest.TestCase):
                     self.assertEqual(self.path.read_bytes(), original)
                     self.assertEqual(self.backup.read_bytes(), b'{}')
 
+    def test_duplicate_local_terms_on_learn(self):
+        for second in ('Б', 'А'):
+            original = ('{"vocabulary":{"код":"А","код":"' + second + '"}}').encode()
+            for apply in (False, True):
+                with self.subTest(second=second, apply=apply):
+                    self.path.write_bytes(original)
+                    self.backup.write_bytes(b'{}')
+                    result = self.run_cli('--learn', answers='тест\nTest\ny\n', apply=apply)
+                    if second == 'Б':
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn('Conflict: review vocabulary before importing', result.stderr)
+                        self.assertNotIn('Before:', result.stdout)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIn("{'тест': 'Test'}", result.stdout)
+                        if apply:
+                            self.assertIn('1 new terms', result.stdout)
+                            self.assertEqual(vocab.load(self.path)['vocabulary'], {'код': 'А', 'тест': 'Test'})
+                            continue
+                    self.assertEqual(self.path.read_bytes(), original)
+                    self.assertEqual(self.backup.read_bytes(), b'{}')
+
     def test_saved_conflict(self):
         for words in ({'API': 'А', 'api': 'Б'}, {'api': 'Б', 'API': 'А'}):
             for args in (('--merge', self.incoming), ('--learn',)):

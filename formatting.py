@@ -43,7 +43,8 @@ def format_text(text, app, options):
         first = len(body) - len(body.lstrip())
         if body[first].islower():
             body = body[:first] + body[first].upper() + body[first + 1:]
-        if body.removesuffix('»')[-1:].isalnum():
+        ending = body.removesuffix('»')
+        if ending[-1:].isalnum() or re.search(r'(?<!\w)\x43(?:\+\+|#)$', ending):
             question = re.match(r'(?i)^(когда|где|почему|зачем|кто|сколько)\b', body.lstrip())
             body += '?' if question else '.'
     return body + suffix
