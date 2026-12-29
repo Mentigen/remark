@@ -30,7 +30,10 @@ def import_pairs(pairs):
 def load(path, *, object_pairs_hook=None):
     if path.stat().st_size > MAX_FILE_BYTES:
         raise ValueError('File exceeds 1 MiB')
-    data = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=object_pairs_hook)
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=object_pairs_hook)
+    except RecursionError as exc:
+        raise ValueError('JSON nesting too deep') from exc
     if not isinstance(data, dict):
         raise ValueError('Expected an object')
     return data

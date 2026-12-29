@@ -43,6 +43,7 @@ class Profile(unittest.TestCase):
     def run_dialog(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory
+        import sys
         from unittest.mock import patch
         from PyQt6.QtWidgets import QCheckBox, QDialog, QFileDialog, QMessageBox, QPushButton
         import standalone
@@ -85,7 +86,7 @@ class Profile(unittest.TestCase):
 
                 backup = settings.with_suffix('.json.bak')
                 choices = QMessageBox.StandardButton
-                for case in ('cancel', 'apply', 'conflict', 'untouched', 'matching', 'defaults'):
+                for case in ('deep', 'cancel', 'apply', 'conflict', 'untouched', 'matching', 'defaults'):
                     settings.write_bytes(b'{}' if case == 'defaults' else original)
                     backup.write_bytes(b'{}')
                     options = {'commands': True} if case in ('untouched', 'matching') else {}
@@ -102,6 +103,22 @@ class Profile(unittest.TestCase):
                             corrections.click()
                         elif case != 'untouched':
                             commands.click()
+                        if case == 'deep':
+                            valid = profile.read_bytes()
+                            profile.write_text('{"version":1,"options":{},"vocabulary":'
+                                               + '[' * 10000 + '0' + ']' * 10000 + '}')
+                            with patch.object(sys, 'excepthook') as hook:
+                                click_import(dialog)
+                                if hook.called:
+                                    raise hook.call_args.args[1]
+                            warning.assert_called_once()
+                            self.assertIn('формат', warning.call_args.args[2])
+                            question.assert_not_called()
+                            closed.assert_not_called()
+                            self.assertTrue(commands.isChecked())
+                            self.assertEqual(settings.read_bytes(), original)
+                            self.assertEqual(backup.read_bytes(), b'{}')
+                            profile.write_bytes(valid)
                         if case == 'conflict':
                             settings.write_bytes(b'{"commands":true}')
                         click_import(dialog)
@@ -130,6 +147,8 @@ class Profile(unittest.TestCase):
                             warning.assert_called_once()
                             self.assertIn('изменены', warning.call_args.args[2])
                             self.assertEqual(settings.read_bytes(), b'{"commands":true}')
+                        elif case == 'deep':
+                            warning.assert_called_once()
                         else:
                             warning.assert_not_called()
                         if case == 'cancel':
