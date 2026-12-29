@@ -36,11 +36,18 @@ def offer(text):
                 print(f'[Remark] notify-send exited with code {reply.returncode}', flush=True)
                 return
             if reply.stdout.strip() == b'copy':
+                data=text.encode()
                 try:
-                    subprocess.run(['wl-copy'],input=text.encode(),check=True,timeout=4)
+                    subprocess.run(['wl-copy'],input=data,check=True,timeout=4)
                 except (OSError,subprocess.SubprocessError):
-                    subprocess.run(['notify-send','-a','Remark','Не удалось скопировать текст'],timeout=3)
-                    return
+                    retry=subprocess.run(['notify-send','-a','Remark','-t','0','-A','retry=Повторить','Не удалось скопировать текст'],capture_output=True,timeout=3600)
+                    if retry.returncode != 0 or retry.stdout.strip() != b'retry':
+                        return
+                    try:
+                        subprocess.run(['wl-copy'],input=data,check=True,timeout=4)
+                    except (OSError,subprocess.SubprocessError):
+                        subprocess.run(['notify-send','-a','Remark','Не удалось скопировать текст'],timeout=3)
+                        return
                 subprocess.run(['notify-send','-a','Remark','Текст скопирован'],timeout=3)
         except (OSError,subprocess.SubprocessError):
             print('[Remark] Manual copy failed',flush=True)

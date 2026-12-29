@@ -114,7 +114,10 @@ def _serve(server):
         with client:
             client.settimeout(1)
             try:
-                command = client.makefile('rb').readline(32).strip()
+                command = client.makefile('rb').readline(33)
+                if len(command) > 32:
+                    continue
+                command = command.strip()
                 if command == b'clear':
                     recent.clear()
                     client.sendall(b'ok')

@@ -41,7 +41,7 @@ def format_text(text, app, options):
         body = re.sub(r'(?i)\b(думаю|считаю|знаю|уверен|уверена) +(что)\b', r'\1, \2', body)
         body = re.sub(r'([а-яёА-ЯЁA-Za-z0-9]»?|(?<!\w)\x43(?:\+\+|#)) +но +', r'\1, но ', body)
         first = len(body) - len(body.lstrip())
-        if body[first].islower():
+        if body[first].islower() and not re.compile(r'iOS\b').match(body, first):
             body = body[:first] + body[first].upper() + body[first + 1:]
         ending = body.removesuffix('»')
         if ending[-1:].isalnum() or re.search(r'(?<!\w)\x43(?:\+\+|#)$', ending):

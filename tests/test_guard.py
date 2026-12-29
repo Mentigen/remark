@@ -253,21 +253,38 @@ class FocusTest(unittest.TestCase):
         target = {'address': '0xa', 'pid': 1, 'class': 'editor'}
         injector = MagicMock()
 
-        def command(args, **kwargs):
-            if args == ['wl-copy'] and kwargs.get('check'):
-                raise guard.subprocess.CalledProcessError(7, args)
-            return guard.subprocess.CompletedProcess(args, 0, stdout=b'copy')
+        failure = 'Не удалось скопировать текст'
+        for code, action, second_error, expected in (
+            (0, b'retry\n', False, 'Текст скопирован'),
+            (0, b'retry', True, failure),
+            (0, b'', False, None),
+            (1, b'retry', False, None),
+        ):
+            copies = []
+            notices = []
 
-        with patch('guard.settings', return_value={}), patch('guard.resolve', return_value='ctrl+v'), \
-                patch('guard.focused', return_value=dict(target, address='0xb')), \
-                patch('guard.remember') as remember, patch('guard.subprocess.run', side_effect=command) as run, \
-                patch('guard.threading.Thread', side_effect=lambda target, daemon: MagicMock(start=target)):
-            self.assertFalse(guard.paste(injector, 'draft-190', target))
-            remember.assert_called_once_with('draft-190')
-            self.assertEqual(injector.mock_calls, [])
-            run.assert_any_call(['wl-copy'], input=b'draft-190', check=True, timeout=4)
-            self.assertEqual([c.args[0] for c in run.call_args_list[1:]], [
-                ['wl-copy'], ['notify-send', '-a', 'Remark', 'Не удалось скопировать текст']])
+            def command(args, **kwargs):
+                if args == ['wl-copy']:
+                    copies.append(kwargs['input'])
+                    if kwargs.get('check') and (len(copies) == 1 or second_error):
+                        raise guard.subprocess.CalledProcessError(7, args)
+                else:
+                    notices.append(args)
+                    if len(notices) == 2:
+                        return guard.subprocess.CompletedProcess(args, code, stdout=action)
+                return guard.subprocess.CompletedProcess(args, 0, stdout=b'copy')
+
+            with self.subTest(code=code, action=action, second_error=second_error), patch('guard.settings', return_value={}), patch('guard.resolve', return_value='ctrl+v'), \
+                    patch('guard.focused', return_value=dict(target, address='0xb')), \
+                    patch('guard.remember') as remember, patch('guard.subprocess.run', side_effect=command), \
+                    patch('guard.threading.Thread', side_effect=lambda target, daemon: MagicMock(start=target)):
+                self.assertFalse(guard.paste(injector, 'draft-214', target))
+                remember.assert_called_once_with('draft-214')
+                self.assertEqual(injector.mock_calls, [])
+                self.assertEqual(copies, [b'draft-214'] * (2 if expected else 1))
+                self.assertIn('retry=Повторить', notices[1])
+                self.assertEqual(notices[1][-1], failure)
+                self.assertEqual(notices[2:], [['notify-send', '-a', 'Remark', expected]] if expected else [])
 
     def test_notification_status_after_focus_change(self):
         target = {'address': '0xa', 'pid': 1, 'class': 'editor'}

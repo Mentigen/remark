@@ -3,6 +3,17 @@ from formatting import format_text
 
 
 class Format(unittest.TestCase):
+    def test_prose_initial_ios(self):
+        options = {'apps': {'editor': 'prose'}}
+        for raw, expected in (
+            ('iOS поддерживает Swift', 'iOS поддерживает Swift.'),
+            ('  iOS работает?', '  iOS работает?'),
+            ('ios работает', 'Ios работает.'),
+            ('iOS17 работает', 'IOS17 работает.'),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(format_text(raw, 'editor', options), expected)
+
     def test_prose_punctuation_after_language_names(self):
         options = {'apps': {'editor': 'prose'}}
         for raw, expected in (
