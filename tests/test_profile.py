@@ -85,6 +85,30 @@ class Profile(unittest.TestCase):
                             self.assertEqual(vocabulary.load(settings), {'commands': True, 'vocabulary': {'тест': 'один'}})
 
                 backup = settings.with_suffix('.json.bak')
+                for versions in ('1.0,1', '1,1.0', '1', '1,1'):
+                    settings.write_bytes(original)
+                    backup.write_bytes(b'{}')
+                    fields = ','.join('"version":' + v for v in versions.split(','))
+                    profile.write_text('{' + fields + ',"options":{},"vocabulary":{"тест":"Test"}}',
+                                       encoding='utf-8')
+                    with (
+                        self.subTest(versions=versions),
+                        patch.object(QDialog, 'exec', click_import),
+                        patch.object(QFileDialog, 'getOpenFileName', return_value=(str(profile), '')),
+                        patch.object(QMessageBox, 'warning') as warning,
+                        patch.object(QMessageBox, 'question', return_value=QMessageBox.StandardButton.Yes) as question,
+                    ):
+                        win.configure()
+                        if '1.0' in versions:
+                            question.assert_not_called()
+                            warning.assert_called_once()
+                            self.assertEqual(settings.read_bytes(), original)
+                            self.assertEqual(backup.read_bytes(), b'{}')
+                        else:
+                            warning.assert_not_called()
+                            question.assert_called_once()
+                            self.assertEqual(vocabulary.load(settings)['vocabulary'], {'тест': 'Test'})
+
                 choices = QMessageBox.StandardButton
                 for case in ('deep', 'cancel', 'apply', 'conflict', 'untouched', 'matching', 'defaults'):
                     settings.write_bytes(b'{}' if case == 'defaults' else original)
