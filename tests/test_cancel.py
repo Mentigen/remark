@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from unittest.mock import patch
@@ -53,6 +54,62 @@ class Cancellation(unittest.TestCase):
                             if size == 9600000:
                                 print('PCM peak bytes', peak)
                                 self.assertLessEqual(peak, 2 * size - 9000000)
+            finally:
+                win.close()
+                timer.singleShot(0, app.quit)
+
+        with patch.object(standalone, 'MAC', False), patch.object(standalone, 'sources', return_value=[]):
+            standalone.desktop(check)
+
+    @unittest.skipIf(sys.platform == 'win32', 'requires POSIX signals')
+    def test_retry_after_cancelled_start_failure(self):
+        # Keep QApplication teardown separate from test_recording on macOS.
+        subprocess.run(
+            [sys.executable, '-c', 'from test_cancel import Cancellation; Cancellation()._retry()'],
+            env={**os.environ, 'PYTHONPATH': os.path.dirname(os.path.abspath(__file__))},
+            check=True,
+            timeout=30,
+        )
+
+    def _retry(self):
+        from PyQt6.QtCore import QProcess
+        from PyQt6.QtTest import QSignalSpy
+
+        def check(app, win, timer):
+            start = win.rec.start
+            try:
+                failed = QSignalSpy(win.rec.errorOccurred)
+                with tempfile.TemporaryDirectory() as folder, patch.object(
+                    win.rec, 'start', lambda *_: start(os.path.join(folder, 'parecord'), [])
+                ):
+                    win.record.click()
+                    # On macOS SIGTERM can kill the child before Qt reports the exec error.
+                    with patch.object(win.rec, 'terminate'):
+                        win.abort()
+                    deadline = time.monotonic() + win.abort_timer.remainingTime() / 1000
+                    self.assertTrue(win.abort_timer.isActive())
+                    self.assertTrue(failed or failed.wait(1500))
+                    self.assertEqual(failed[0][0], QProcess.ProcessError.FailedToStart)
+                    with self.subTest('failed start'):
+                        self.assertFalse(win.abort_timer.isActive())
+
+                script = ("import os, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                          "os.write(1, b'AB' * 3200); time.sleep(10)")
+                ready = QSignalSpy(win.rec.readyReadStandardOutput)
+                done = QSignalSpy(win.rec.finished)
+                with patch.object(win.rec, 'start', lambda *_: start(sys.executable, ['-c', script])), \
+                        patch.object(win.decode, 'start') as decode:
+                    win.record.click()
+                    self.assertTrue(ready or ready.wait(1500))
+                    self.assertEqual(len(win.buffer), 6400)
+                    self.assertLess(time.monotonic(), deadline)
+                    win.record.click()
+                    self.assertTrue(win.abort_timer.isActive())
+                    with self.subTest('retry timer'):
+                        self.assertEqual(win.cancelled_session, win.session)
+                    self.assertTrue(done or done.wait(2000))
+                    decode.assert_called_once_with()
+                    self.assertEqual(win.decode.raw, b'AB' * 3200)
             finally:
                 win.close()
                 timer.singleShot(0, app.quit)

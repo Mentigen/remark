@@ -321,6 +321,7 @@ def desktop(test=None):
 
         def error(self, code):
             if code == QProcess.ProcessError.FailedToStart:
+                self.abort_timer.stop()
                 self.reset()
                 self.status.setText('Не удалось запустить parecord')
 
