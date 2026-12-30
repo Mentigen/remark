@@ -273,6 +273,6 @@ class Profile(unittest.TestCase):
             merged = import_profile(current, incoming)
             with patch.object(Path, 'open', autospec=True, side_effect=Path.open) as opened:
                 with self.assertRaisesRegex(ValueError, '1 MiB'):
-                    vocabulary.save(path, merged, current)
+                    vocabulary.save(path, merged, current, existed=True)
                 opened.assert_not_called()
             self.assertEqual((path.read_bytes(), backup.read_bytes()), before)

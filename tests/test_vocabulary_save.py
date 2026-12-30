@@ -127,7 +127,7 @@ def worker(path, incoming, ready, resume, leader, results):
 
     try:
         with patch.object(Path, 'replace', pause), patch('time.sleep', wait_for_lock):
-            vocab.save(path, {'vocabulary': updated}, original)
+            vocab.save(path, {'vocabulary': updated}, original, existed=True)
     except ValueError as error:
         results.put(str(error))
     else:
@@ -136,6 +136,44 @@ def worker(path, incoming, ready, resume, leader, results):
 
 
 class VocabularySave(unittest.TestCase):
+    def test_merge_empty_preferences_existence(self):
+        for existed in (True, False):
+            for exists_now in (False, True):
+                with self.subTest(existed=existed, exists_now=exists_now), tempfile.TemporaryDirectory() as root:
+                    path = Path(root) / 'remark-linux' / 'preferences.json'
+                    path.parent.mkdir()
+                    if existed:
+                        path.write_bytes(b'{}')
+                    backup = path.with_suffix('.json.bak')
+                    backup.write_bytes(b'previous backup')
+                    incoming = Path(root) / 'incoming.json'
+                    words = {'тест': 'Тест'}
+                    vocab.write(incoming, words)
+                    load = vocab.load
+
+                    def load_and_change(source, **kwargs):
+                        data = load(source, **kwargs)
+                        if source == incoming and existed != exists_now:
+                            if exists_now:
+                                path.write_bytes(b'{}')
+                            else:
+                                path.unlink()
+                        return data
+
+                    with patch.dict(os.environ, XDG_CONFIG_HOME=root), \
+                            patch.object(sys, 'argv', ['vocabulary', '--merge', str(incoming), '--apply']), \
+                            patch.object(vocab, 'load', load_and_change):
+                        if existed != exists_now:
+                            with self.assertRaises(vocab.PreferencesChanged):
+                                vocab.main()
+                            self.assertEqual(path.exists(), exists_now)
+                            if exists_now:
+                                self.assertEqual(path.read_bytes(), b'{}')
+                        else:
+                            vocab.main()
+                            self.assertEqual(load(path)['vocabulary'], words)
+                    self.assertEqual(backup.read_bytes(), b'{}' if existed and exists_now else b'previous backup')
+
     def test_duplicate_keys_during_save(self):
         for first in ('Б', 'А'):
             with self.subTest(first=first), tempfile.TemporaryDirectory() as directory:
@@ -150,11 +188,11 @@ class VocabularySave(unittest.TestCase):
 
                 if first == 'Б':
                     with self.assertRaisesRegex(ValueError, 'Conflict'):
-                        vocab.save(path, {'vocabulary': updated}, original)
+                        vocab.save(path, {'vocabulary': updated}, original, existed=True)
                     self.assertEqual(path.read_bytes(), raw)
                     self.assertEqual(backup.read_bytes(), b'{"previous":true}')
                 else:
-                    vocab.save(path, {'vocabulary': updated}, original)
+                    vocab.save(path, {'vocabulary': updated}, original, existed=True)
                     self.assertEqual(vocab.load(path), {'vocabulary': {'api': 'А', 'sdk': 'В'}})
                     self.assertEqual(vocab.load(backup), original)
 
@@ -167,7 +205,7 @@ class VocabularySave(unittest.TestCase):
             path.write_bytes(raw)
             backup.write_bytes(b'{}')
             with self.assertRaisesRegex(ValueError, 'Conflict'):
-                vocab.save(path, {'technical': False}, original)
+                vocab.save(path, {'technical': False}, original, existed=True)
             self.assertEqual(path.read_bytes(), raw)
             self.assertEqual(backup.read_bytes(), b'{}')
 
@@ -177,15 +215,15 @@ class VocabularySave(unittest.TestCase):
             backup = path.with_suffix('.json.bak')
             vocab.write(path, {'technical': True, 'vocabulary': {}})
             original = vocab.load(path)
-            vocab.save(path, dict(original, technical=1), original)
+            vocab.save(path, dict(original, technical=1), original, existed=True)
             saved = path.read_bytes(), backup.read_bytes()
             updated = vocab.merge(original['vocabulary'], {'код': 'Code'})
             with self.assertRaisesRegex(ValueError, '^Preferences changed, reopen settings$'):
-                vocab.save(path, dict(original, vocabulary=updated), original)
+                vocab.save(path, dict(original, vocabulary=updated), original, existed=True)
             self.assertEqual((path.read_bytes(), backup.read_bytes()), saved)
 
             current = vocab.load(path)
-            vocab.save(path, dict(current, vocabulary=updated), current)
+            vocab.save(path, dict(current, vocabulary=updated), current, existed=True)
             result = vocab.load(path)
             self.assertIs(type(result['technical']), int)
             self.assertEqual(result, {'technical': 1, 'vocabulary': {'код': 'Code'}})
@@ -198,7 +236,7 @@ class VocabularySave(unittest.TestCase):
             for number in (1, 1.0):
                 path.unlink()
                 vocab.write(path, {'vocabulary': {}, 'technical': number})
-                vocab.save(path, original, original)
+                vocab.save(path, original, original, existed=True)
 
     def test_concurrent_import(self):
         ctx = multiprocessing.get_context('spawn')
@@ -231,7 +269,7 @@ class VocabularySave(unittest.TestCase):
             current = vocab.load(path)
             self.assertEqual(current, {'vocabulary': first})
             merged = vocab.merge(current['vocabulary'], second)
-            vocab.save(path, {'vocabulary': merged}, current)
+            vocab.save(path, {'vocabulary': merged}, current, existed=True)
             self.assertEqual(vocab.load(path)['vocabulary'], {**first, **second})
 
     def test_busy_timeout(self):
@@ -239,12 +277,12 @@ class VocabularySave(unittest.TestCase):
             path = Path(root) / 'preferences.json'
             with vocab.preferences_lock(path):
                 with self.assertRaisesRegex(TimeoutError, 'Preferences busy'):
-                    vocab.save(path, {'vocabulary': {}}, {})
+                    vocab.save(path, {'vocabulary': {}}, {}, existed=False)
 
     def test_retry_after_replace_error(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / 'preferences.json'
             with patch.object(Path, 'replace', side_effect=OSError):
                 with self.assertRaises(OSError):
-                    vocab.save(path, {'vocabulary': {}}, {})
-            vocab.save(path, {'vocabulary': {}}, {})
+                    vocab.save(path, {'vocabulary': {}}, {}, existed=False)
+            vocab.save(path, {'vocabulary': {}}, {}, existed=False)

@@ -152,17 +152,20 @@ class PreferencesChanged(ValueError):
     pass
 
 
-def save(path, data, original):
+def save(path, data, original, *, existed):
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as d:
         tmp = Path(d)/'preferences.json'
         write(tmp, data)
         load(tmp)
         with preferences_lock(path):
-            current = load(path, object_pairs_hook=import_pairs) if path.exists() else {}
+            exists_now = path.exists()
+            if exists_now != existed:
+                raise PreferencesChanged('Preferences changed, reopen settings')
+            current = load(path, object_pairs_hook=import_pairs) if exists_now else {}
             if not same_preferences(current, original):
                 raise PreferencesChanged('Preferences changed, reopen settings')
-            if path.exists():
+            if exists_now:
                 backup = path.with_suffix('.json.bak')
                 copy = Path(d)/'backup'
                 write(copy, original)
@@ -181,7 +184,8 @@ def main():
     args = parser.parse_args()
     path = Path(os.getenv('XDG_CONFIG_HOME') or Path.home()/'.config')/'remark-linux'/'preferences.json'
     hook = import_pairs if args.merge or args.learn else None
-    data = load(path, object_pairs_hook=hook) if path.exists() else {}
+    existed = path.exists()
+    data = load(path, object_pairs_hook=hook) if existed else {}
     words = validate(data.get('vocabulary', {}))
     if args.send:
         print(f'{len(words)} terms for {args.send}')
@@ -202,7 +206,7 @@ def main():
     result = merge(words, incoming)
     updated = dict(data, vocabulary=result)
     if args.apply and result != words:
-        save(path, updated, data)
+        save(path, updated, data, existed=existed)
     else:
         serialize(updated)
     print(f'{len(result)-len(words)} new terms')
