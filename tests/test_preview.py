@@ -2,18 +2,63 @@ import os
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import unittest
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QDialogButtonBox, QLabel, QPlainTextEdit
+from PyQt6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLabel, QPlainTextEdit
 
 from edit_selection import preview
 
 
 class PreviewNavigation(unittest.TestCase):
+    def test_copy_permission_denied_then_retry(self):
+        app = QApplication.instance() or QApplication([])
+        errors = []
+
+        def exercise():
+            dialog = app.activeModalWidget()
+            try:
+                draft = next(field for field in dialog.findChildren(QPlainTextEdit)
+                             if not field.isReadOnly())
+                message = dialog.findChild(QLabel)
+
+                def copy():
+                    QTest.keyClick(draft, Qt.Key.Key_Tab)
+                    if dialog.focusWidget().text() != "Скопировать":
+                        QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Tab)
+                    self.assertEqual(dialog.focusWidget().text(), "Скопировать")
+                    QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Space)
+
+                draft.setFocus()
+                copy()
+                self.assertTrue(message.isVisible())
+                self.assertEqual(message.text(), "Нет прав на запуск wl-copy. Проверьте права на выполнение команды")
+                self.assertIs(dialog.focusWidget(), draft)
+                self.assertEqual(draft.toPlainText(), "черновик")
+                QTest.keyClick(draft, Qt.Key.Key_End, Qt.KeyboardModifier.ControlModifier)
+                QTest.keyClicks(draft, "!")
+                self.assertFalse(message.isVisible())
+                copy()
+                self.assertFalse(dialog.isVisible())
+                self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
+            except Exception as error:
+                errors.append(error)
+                dialog.reject()
+
+        denied = PermissionError(13, "Permission denied", "wl-copy")
+        with patch("edit_selection.subprocess.run", side_effect=[denied, None]) as run:
+            QTimer.singleShot(0, exercise)
+            preview("исходник", "черновик")
+        if errors:
+            raise errors[0]
+        self.assertEqual(run.call_args_list, [
+            call(["wl-copy"], input=text.encode("utf-8"), check=True, timeout=4)
+            for text in ("черновик", "черновик!")
+        ])
+
     @unittest.skipIf(sys.platform == 'win32', 'POSIX shell stub')
     def test_copy_error_tracks_draft_edits(self):
         app = QApplication.instance() or QApplication([])

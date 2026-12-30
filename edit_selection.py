@@ -59,6 +59,8 @@ def preview(text, result):
             subprocess.run(['wl-copy'], input=draft.toPlainText().encode(), check=True, timeout=4)
         except FileNotFoundError:
             error.setText('Команда wl-copy не найдена. Проверьте установку wl-clipboard и PATH')
+        except PermissionError:
+            error.setText('Нет прав на запуск wl-copy. Проверьте права на выполнение команды')
         except subprocess.TimeoutExpired:
             error.setText("За 4 секунды не удалось подтвердить копирование. Повторите попытку")
         except subprocess.CalledProcessError as exc:
