@@ -38,7 +38,7 @@ def format_text(text, app, options):
     if mode == 'chat':
         body = re.sub(r'(?<=[а-яё])\.$', '', body)
     else:
-        body = re.sub(r'(?i)\b(думаю|считаю|знаю|уверен|уверена) +(что)\b', r'\1, \2', body)
+        body = re.sub(r'(?i)\b(думаю|считаю|знаю|уверен|уверена)([ \u00a0]+)(что)\b', r'\1,\2\3', body)
         body = re.sub(r'([а-яёА-ЯЁA-Za-z0-9]»?|(?<!\w)\x43(?:\+\+|#)) +но +', r'\1, но ', body)
         first = len(body) - len(body.lstrip())
         if body[first].islower() and not re.compile(r'iOS\b').match(body, first):

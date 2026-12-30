@@ -146,6 +146,17 @@ class Format(unittest.TestCase):
         cfg = {'vocabulary': {'код': 'code', 'код ревью': 'review', 'а+б': 'sum'}}
         self.assertEqual(format_text('Код ревью код кодер а+б', '', cfg), 'review code кодер sum')
 
+    def test_prose_spacing_before_chto(self):
+        cfg = {'apps': {'writer': 'prose'}}
+        for gap in ('\u00a0', ' \u00a0', '  ', '\n'):
+            with self.subTest(gap=gap):
+                raw = f'думаю{gap}что Git работает'
+                comma = '' if gap == '\n' else ','
+                expected = f'Думаю{comma}{gap}что Git работает.'
+                result = format_text(raw, 'writer', cfg)
+                self.assertEqual(result, expected)
+                self.assertEqual(format_text(result, 'writer', cfg), expected)
+
     def test_modes(self):
         cfg = {'apps': {'kitty': 'literal', 'writer': 'prose', 'chat': 'chat'}, 'vocabulary': {'git': 'Git'}}
         self.assertEqual(format_text('git status', 'kitty', cfg), 'git status')
