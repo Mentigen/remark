@@ -72,7 +72,7 @@ def join_context(body, preceding):
     if not body or not preceding or body[0].isspace():
         return body
     last = preceding[-1]
-    if last in '.!?\n' and body[0].islower():
+    if last in '.!?\n' and body[0].islower() and not re.match(r'iOS\b', body):
         body = body[0].upper() + body[1:]
     if last.isspace() or last in '([{«/' or body[0] in '.,;:!?)]}»':
         return body

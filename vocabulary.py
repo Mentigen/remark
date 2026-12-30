@@ -142,10 +142,8 @@ def same_preferences(left, right):
         return len(left) == len(right) and all(
             same_preferences(a, b) for a, b in zip(left, right)
         )
-    # JSON booleans are distinct from numbers, even though True == 1 in Python.
-    if isinstance(left, bool) or isinstance(right, bool):
-        return left is right
-    return left == right
+    # Python treats True, 1 and 1.0 as equal despite their different JSON representations.
+    return type(left) is type(right) and left == right
 
 
 class PreferencesChanged(ValueError):

@@ -10,6 +10,33 @@ import edit_selection as edit
 
 
 class Editing(unittest.TestCase):
+    def test_invalid_selection_utf8(self):
+        script = (
+            'import edit_selection as edit\n'
+            'edit.subprocess.check_output = lambda *args, **kwargs: b"\\xff"\n'
+            'def unexpected(*args): raise AssertionError("Unexpected generation or preview")\n'
+            'edit.generate = edit.preview = unexpected\n'
+            'edit.main()'
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for args in ([], ['--model', 'test']):
+                with self.subTest(args=args):
+                    result = subprocess.run(
+                        [sys.executable, '-c', script, *args], cwd=directory,
+                        env={'PYTHONPATH': str(Path(edit.__file__).resolve().parent), 'PYTHONUTF8': '1'},
+                        capture_output=True, encoding='utf-8', timeout=10,
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stderr, 'Не удалось прочитать выделение в кодировке UTF-8. '
+                                     'Скопируйте текст в редактор с поддержкой UTF-8 и выделите его заново\n')
+
+    @patch('sys.argv', ['edit_selection.py'])
+    @patch('edit_selection.subprocess.check_output', return_value='Привет Привет'.encode())
+    @patch('edit_selection.preview')
+    def test_utf8_selection_without_model(self, preview, read):
+        edit.main()
+        preview.assert_called_once_with('Привет Привет', 'Привет')
+
     @unittest.skipUnless(os.name == 'posix', 'Requires PATH-only command lookup')
     def test_missing_wl_paste(self):
         with tempfile.TemporaryDirectory() as directory:

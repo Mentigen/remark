@@ -490,9 +490,9 @@ def desktop(test=None):
                 if self.hold.deliver(text):
                     self.status.setText('Текст вставлен')
                     return
-                self.showNormal()
-                self.raise_()
                 if text:
+                    self.showNormal()
+                    self.raise_()
                     self.recover(text)
                     self.status.setText('Не удалось вставить. Скопируй выбранную диктовку и нажми ⌘V')
                     return

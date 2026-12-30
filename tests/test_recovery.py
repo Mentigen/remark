@@ -16,6 +16,57 @@ from recall import Recent
 
 
 class Recovery(unittest.TestCase):
+    def test_background_display_focus(self):
+        script = """
+from unittest.mock import Mock
+from mac_hold import Hold
+import standalone
+
+standalone.MAC = False
+standalone.sources = lambda process: None
+
+def check(app, win, timer):
+    win.result.setPlainText('Черновик')
+    win.recover('Первая')
+    win.showMinimized()
+    app.processEvents()
+    assert win.isMinimized()
+    win.showNormal = Mock(wraps=win.showNormal)
+    win.raise_ = Mock(wraps=win.raise_)
+    win.hold = Hold.__new__(Hold)
+    win.hold.lib = Mock()
+    win.hold.lib.remark_insert.return_value = False
+    win.hold.active = True
+    win.display(text, ok)
+    win.hold.lib.remark_clear.assert_called_once_with()
+    assert not win.hold.active
+    assert win.result.toPlainText() == 'Черновик'
+    assert win.pending.itemData(0) == 'Первая'
+    if text:
+        win.showNormal.assert_called_once_with()
+        win.raise_.assert_called_once_with()
+        assert not win.isMinimized()
+        assert win.pending.count() == 2
+        assert win.recovery.isVisible() and win.recovery.toPlainText() == text
+    else:
+        win.hold.lib.remark_insert.assert_not_called()
+        win.showNormal.assert_not_called()
+        win.raise_.assert_not_called()
+        assert win.isMinimized()
+        assert win.pending.count() == 1
+        assert win.recovery.toPlainText() == 'Первая'
+    win.hold = None
+    timer.singleShot(0, app.quit)
+
+standalone.desktop(check)
+"""
+        for text, ok in [('', True), ('', False), ('Вторая', True)]:
+            with self.subTest(text=text, ok=ok), tempfile.TemporaryDirectory() as root:
+                env = dict(os.environ, HOME=root, USERPROFILE=root, XDG_CONFIG_HOME=root,
+                           QT_QPA_PLATFORM='offscreen', HF_HUB_OFFLINE='1')
+                scenario = f'text, ok = {text!r}, {ok}\n' + script
+                subprocess.run([sys.executable, '-c', scenario], env=env, timeout=15, check=True)
+
     def test_dismiss_updates_pending_status(self):
         try:
             import PyQt6

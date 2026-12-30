@@ -3,6 +3,17 @@ from formatting import format_text
 
 
 class Format(unittest.TestCase):
+    def test_prose_ios_after_sentence(self):
+        from formatting import join_context
+        options = {'apps': {'editor': 'prose'}}
+        for raw, expected in (('iOS', 'iOS'), ('ios', 'Ios'), ('iOS17', 'IOS17')):
+            body = format_text(raw + ' работает', 'editor', options)
+            for last in '.!?\n':
+                with self.subTest(raw=raw, last=last):
+                    space = '' if last == '\n' else ' '
+                    self.assertEqual(join_context(body, last), space + expected + ' работает.')
+        self.assertEqual(join_context('iOS17 работает.', '.'), ' IOS17 работает.')
+
     def test_prose_initial_ios(self):
         options = {'apps': {'editor': 'prose'}}
         for raw, expected in (

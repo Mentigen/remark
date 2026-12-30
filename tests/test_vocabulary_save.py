@@ -89,6 +89,28 @@ class VocabularyImport(unittest.TestCase):
                     self.assertEqual(self.path.read_bytes(), original)
                     self.assertEqual(self.backup.read_bytes(), b'{}')
 
+    def test_profile_import_preserves_external_number_change(self):
+        self.path.write_bytes(b'{"custom":1}')
+        self.backup.write_bytes(b'{}')
+        original = vocab.load(self.path)
+        profile = {'version': 1, 'options': {'commands': True}, 'vocabulary': {}}
+        updated = import_profile(original, profile)
+
+        self.path.write_bytes(b'{"custom":1.0}')
+        with self.assertRaises(vocab.PreferencesChanged):
+            vocab.save(self.path, updated, original, existed=True)
+        self.assertEqual(self.path.read_bytes(), b'{"custom":1.0}')
+        self.assertEqual(self.backup.read_bytes(), b'{}')
+
+        self.path.write_bytes(b'{"custom":1}')
+        vocab.save(self.path, updated, original, existed=True)
+        saved = vocab.load(self.path)
+        self.assertIs(saved['commands'], True)
+        self.assertIs(type(saved['custom']), int)
+        backup = vocab.load(self.backup)
+        self.assertEqual(backup, {'custom': 1})
+        self.assertIs(type(backup['custom']), int)
+
     def test_profile_conflict(self):
         config = {'technical': False, 'vocabulary': {'API': 'А', 'api': 'Б'}}
         original = json.dumps(config)
@@ -231,10 +253,9 @@ class VocabularySave(unittest.TestCase):
     def test_equivalent_preferences(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / 'preferences.json'
-            vocab.write(path, {'technical': 1, 'vocabulary': {}})
-            original = vocab.load(path)
             for number in (1, 1.0):
-                path.unlink()
+                original = {'technical': number, 'vocabulary': {}}
+                path.unlink(missing_ok=True)
                 vocab.write(path, {'vocabulary': {}, 'technical': number})
                 vocab.save(path, original, original, existed=True)
 

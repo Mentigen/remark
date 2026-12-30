@@ -108,7 +108,11 @@ def main():
             sys.exit(f'Выделено {size} байт. Сократите текст до {limit} байт и повторите попытку')
         if not raw.strip():
             sys.exit('Выделите текст и повторите попытку')
-        text = raw.decode()
+        try:
+            text = raw.decode()
+        except UnicodeDecodeError:
+            sys.exit('Не удалось прочитать выделение в кодировке UTF-8. '
+                     'Скопируйте текст в редактор с поддержкой UTF-8 и выделите его заново')
         result = generate(text, args.model, args.instruction) if args.model else clean(text)
         preview(text, result)
     except (ValueError, OSError, subprocess.SubprocessError, http.client.HTTPException):
