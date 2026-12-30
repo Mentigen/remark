@@ -183,9 +183,8 @@ def main():
     parser.add_argument('--apply', action='store_true')
     args = parser.parse_args()
     path = Path(os.getenv('XDG_CONFIG_HOME') or Path.home()/'.config')/'remark-linux'/'preferences.json'
-    hook = import_pairs if args.merge or args.learn else None
     existed = path.exists()
-    data = load(path, object_pairs_hook=hook) if existed else {}
+    data = load(path, object_pairs_hook=import_pairs) if existed else {}
     words = validate(data.get('vocabulary', {}))
     if args.send:
         print(f'{len(words)} terms for {args.send}')

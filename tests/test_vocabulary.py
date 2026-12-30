@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import subprocess
@@ -10,6 +11,32 @@ import vocabulary as vocab
 
 
 class Vocabulary(unittest.TestCase):
+    def test_send_duplicate_keys(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, XDG_CONFIG_HOME=root):
+            prefs = Path(root) / 'remark-linux' / 'preferences.json'
+            prefs.parent.mkdir()
+            self.addCleanup(os.umask, os.umask(0o077))
+            for section in ('vocabulary', 'other'):
+                for first, last in [('А', 'Б'), ('Б', 'А'), ('А', 'А')]:
+                    for flags in ([], ['--apply']):
+                        with self.subTest(section=section, first=first, last=last, flags=flags):
+                            data = {section: {'API': first}, 'vocabulary': {'API': first}}
+                            raw = json.dumps(data, ensure_ascii=False)
+                            prefs.write_text(raw.replace('}', f', "API": "{last}"}}', 1), encoding='utf-8')
+                            argv = ['vocabulary.py', '--send', 'test-peer', *flags]
+                            with patch.object(sys, 'argv', argv), patch.object(vocab, 'send') as send, \
+                                    patch('sys.stdout', new_callable=io.StringIO) as output:
+                                if first != last:
+                                    with self.assertRaises(vocab.DuplicateKeyConflict):
+                                        vocab.main()
+                                    self.assertEqual(output.getvalue(), '')
+                                else:
+                                    vocab.main()
+                                if first == last and flags:
+                                    send.assert_called_once_with({'API': first}, 'test-peer')
+                                else:
+                                    send.assert_not_called()
+
     def test_merge_preferences_size_limit(self):
         def encode(data):
             return json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
