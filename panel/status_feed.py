@@ -109,6 +109,7 @@ def run(path, simulated=False):
             frame['preview'] = preview
         else:
             preview = ''
+            refresh = 0
         seen.add(frame['phase'])
         if frame != previous:
             print(json.dumps(frame), flush=True)
