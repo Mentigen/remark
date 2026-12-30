@@ -57,6 +57,32 @@ class ClipboardReadyTest(unittest.TestCase):
 
 
 class FocusTest(unittest.TestCase):
+    def test_cursor_only_when_context_can_change_text(self):
+        target = {'address': '0x123', 'pid': 12, 'class': 'writer'}
+        prefs = {'context_apps': ['writer']}
+        for raw, expected, launches in (
+            (' привет', ' привет', 0),
+            ('\tпривет', '\tпривет', 0),
+            ('привет', ' привет', 1),
+        ):
+            with self.subTest(raw=raw), patch('guard.settings', return_value=prefs), \
+                    patch('guard.resolve', return_value='ctrl+v'), \
+                    patch('guard.matches', return_value=True), \
+                    patch('guard.subprocess.run') as run, patch('guard.remember') as remember, \
+                    patch('guard.clipboard_ready', return_value=True):
+                self.assertEqual(guard.format_text(raw, 'writer', prefs), raw)
+                run.return_value.returncode = 0
+                run.return_value.stdout = 'слово'.encode()
+                injector = MagicMock()
+                injector._save_clipboard.side_effect = [b'old', expected.encode()]
+                self.assertTrue(guard._paste(injector, raw, target))
+                remember.assert_called_once_with(expected)
+                injector._copy_text_to_clipboard.assert_called_once_with(expected)
+                injector._send_shortcut_hyprland.assert_called_once_with('ctrl+v', target['address'])
+                for call in run.call_args_list:
+                    self.assertTrue(call.args[0][2].endswith('/cursor.py'))
+                self.assertEqual(run.call_count, launches)
+
     def test_paste_focus_checks(self):
         text = 'Тест 42'
         for app, allowed, checks, switched in (

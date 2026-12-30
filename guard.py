@@ -91,7 +91,7 @@ def _paste(injector, text, target):
     allowed = prefs.get('context_apps')
     if (chord and target and isinstance(allowed, list) and target.get('class') in allowed and
             isinstance(apps, dict) and
-            apps.get(target.get('class')) != 'literal' and matches(target)):
+            apps.get(target.get('class')) != 'literal' and not text[0].isspace() and matches(target)):
         text = join_context(text, field_tail(target, allowed))
     remember(text)
     if not chord or not matches(target):
