@@ -40,6 +40,86 @@ class Profile(unittest.TestCase):
         subprocess.run([sys.executable, "-m", "unittest", "test_profile.Profile.run_dialog"],
                        env=dict(os.environ, PYTHONPATH="tests"), check=True)
 
+    @unittest.skipUnless(os.getenv('REMARK_SANDBOX_TEST') == '1', 'offscreen only')
+    def test_preferences_dialog(self):
+        import subprocess
+        import sys
+        subprocess.run([sys.executable, '-m', 'unittest', 'test_profile.Profile.run_matrix'],
+                       env=dict(os.environ, PYTHONPATH='tests'), check=True)
+
+    def run_matrix(self):
+        import sys
+        import traceback
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from PyQt6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QMessageBox, QPushButton
+        import standalone
+        import vocabulary
+        from preferences import OPTIONS
+
+        def check(app, win, timer):
+            for importing in (True, False):
+                for existed, conflict in ((False, False), (True, False), (False, True), (True, True)):
+                    with self.subTest(importing=importing, existed=existed, conflict=conflict), TemporaryDirectory() as root:
+                        path = Path(root) / 'remark-linux/preferences.json'
+                        path.parent.mkdir()
+                        if existed:
+                            path.write_bytes(b'{}')
+                        backup = path.with_suffix('.json.bak')
+                        backup.write_bytes(b'{"commands":false}')
+                        profile = Path(root) / 'profile.json'
+                        vocabulary.write(profile, export_profile({'vocabulary': {'API': 'А'}}))
+
+                        def interact(dialog):
+                            if conflict:
+                                if existed:
+                                    path.unlink()
+                                else:
+                                    path.write_bytes(b'{}')
+                            if importing:
+                                next(b for b in dialog.findChildren(QPushButton) if b.text() == 'Импорт профиля').click()
+                            else:
+                                next(b for b in dialog.findChildren(QCheckBox) if b.text() == OPTIONS['commands']).click()
+                                dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Save).click()
+                            app.processEvents()
+                            return dialog.result()
+
+                        errors = []
+                        win.status.clear()
+                        with (
+                            patch.dict(os.environ, XDG_CONFIG_HOME=root),
+                            patch.object(sys, 'excepthook', lambda *args: errors.extend(traceback.format_exception(*args))),
+                            patch.object(QDialog, 'exec', interact),
+                            patch.object(QFileDialog, 'getOpenFileName', return_value=(str(profile), '')),
+                            patch.object(QMessageBox, 'question', return_value=QMessageBox.StandardButton.Yes),
+                            patch.object(QMessageBox, 'warning') as warning,
+                        ):
+                            try:
+                                win.configure()
+                                app.processEvents()
+                            except Exception:
+                                errors.append(traceback.format_exc())
+                        raw = path.read_bytes() if path.exists() else None
+                        self.assertFalse(errors, (errors, raw, backup.read_bytes()))
+                        self.assertEqual(win.status.text(), '')
+                        if conflict:
+                            warning.assert_called_once_with(
+                                unittest.mock.ANY, 'Импорт' if importing else 'Настройки',
+                                'Настройки изменены в другом окне. Открой настройки заново')
+                            self.assertEqual(raw, None if existed else b'{}')
+                        else:
+                            warning.assert_not_called()
+                            data = vocabulary.load(path)
+                            if importing:
+                                self.assertEqual(data['vocabulary'], {'API': 'А'})
+                            else:
+                                self.assertIs(data['commands'], True)
+                        self.assertEqual(backup.read_bytes(), b'{}' if existed and not conflict else b'{"commands":false}')
+            timer.singleShot(0, app.quit)
+
+        standalone.desktop(check)
+
     def run_dialog(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory

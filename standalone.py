@@ -188,7 +188,8 @@ def desktop(test=None):
             from vocabulary import DuplicateKeyConflict, PreferencesChanged, import_pairs, load, save
             path = Path(os.getenv('XDG_CONFIG_HOME') or Path.home()/'.config')/'remark-linux'/'preferences.json'
             try:
-                old = load(path, object_pairs_hook=import_pairs) if path.exists() else {}
+                existed = path.exists()
+                old = load(path, object_pairs_hook=import_pairs) if existed else {}
             except DuplicateKeyConflict:
                 QMessageBox.warning(self, 'Настройки', 'Не удалось прочитать настройки. '
                                     'У одного ключа разные значения. Проверьте preferences.json')
@@ -229,7 +230,7 @@ def desktop(test=None):
                                 message += '\n\nБудут сброшены несохранённые изменения: ' + ', '.join(lost)
                             buttons = QMessageBox.StandardButton
                             if QMessageBox.question(dialog, 'Импорт', message, buttons.Yes | buttons.No, buttons.No) == buttons.Yes:
-                                save(path, merged, old)
+                                save(path, merged, old, existed=existed)
                                 dialog.reject()
                         else:
                             write(Path(name), export_profile(dict(old, **{k:b.isChecked() for k,b in checks.items()})))
@@ -261,7 +262,9 @@ def desktop(test=None):
                 buttons.rejected.connect(dialog.reject)
                 layout.addWidget(buttons)
                 if dialog.exec():
-                    save(path, dict(old, **{k:b.isChecked() for k,b in checks.items()}), old)
+                    save(path, dict(old, **{k:b.isChecked() for k,b in checks.items()}), old, existed=existed)
+            except PreferencesChanged:
+                QMessageBox.warning(self, 'Настройки', 'Настройки изменены в другом окне. Открой настройки заново')
             except (OSError,ValueError):
                 self.status.setText('Не удалось сохранить настройки, проверь файл или открой окно заново')
 
