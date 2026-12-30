@@ -96,6 +96,35 @@ class FocusTest(unittest.TestCase):
                 else:
                     injector._send_shortcut_hyprland.assert_called_once_with('ctrl+v', target['address'])
 
+    def test_kitty_context_requires_paste_chord(self):
+        target = {'address': '0x123', 'pid': 12, 'class': 'kitty'}
+        other = dict(target, address='0x456')
+        for first in (other, target):
+            injector = MagicMock()
+            injector._resolve_paste_chord.return_value = ('ctrl+shift+v', None)
+            injector._get_application_rule.return_value = (None, None)
+            injector.config_manager = None
+            injector._save_clipboard.side_effect = [b'old', ' тест'.encode(), ' тест'.encode()]
+            injector._send_shortcut_hyprland.return_value = True
+            with self.subTest(first=first), \
+                    patch.object(guard, 'settings', return_value={'context_apps': ['kitty']}), \
+                    patch.object(guard, 'focused', side_effect=[first] + [target] * 5), \
+                    patch.object(guard, 'field_tail', return_value='слово') as tail, \
+                    patch.object(guard, 'remember') as remember, patch.object(guard, 'offer') as offer, \
+                    patch.object(guard.time, 'sleep'), \
+                    patch.object(guard.subprocess, 'check_output', return_value=b'["ctrl+v"]'):
+                guard.paste(injector, 'тест', target)
+                if first == other:
+                    remember.assert_called_once_with('тест')
+                    offer.assert_called_once_with('тест')
+                    tail.assert_not_called()
+                    injector._copy_text_to_clipboard.assert_not_called()
+                    injector._send_shortcut_hyprland.assert_not_called()
+                else:
+                    injector._copy_text_to_clipboard.assert_called_once_with(' тест')
+                    injector._send_shortcut_hyprland.assert_called_once_with('ctrl+v', target['address'])
+                    offer.assert_not_called()
+
     def test_kitty_paste_lookup(self):
         target = {'address': '0x123', 'pid': 12, 'class': 'kitty'}
         text = 'Тест 42'

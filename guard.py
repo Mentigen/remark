@@ -89,7 +89,7 @@ def _paste(injector, text, target):
         return False
     apps = prefs.get('apps', {})
     allowed = prefs.get('context_apps')
-    if (target and isinstance(allowed, list) and target.get('class') in allowed and
+    if (chord and target and isinstance(allowed, list) and target.get('class') in allowed and
             isinstance(apps, dict) and
             apps.get(target.get('class')) != 'literal' and matches(target)):
         text = join_context(text, field_tail(target, allowed))
