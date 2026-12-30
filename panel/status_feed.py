@@ -113,7 +113,7 @@ def run(path, simulated=False):
         if frame != previous:
             print(json.dumps(frame), flush=True)
             previous = frame
-        if not simulated and frame['phase'] == 'idle':
+        if not simulated and frame['phase'] in ('idle', 'processing'):
             watch.wait()
         elif not simulated and frame['phase'] == 'mic_error':
             remaining = mic_error_remaining(path)

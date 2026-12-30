@@ -366,6 +366,29 @@ standalone.desktop(check)
         self.assertEqual(expired[1][0], 'idle')
         self.assertAlmostEqual(expired[1][1], .04, places=6)
 
+    def test_processing_waits_and_reads_state_changed_before_rearm(self):
+        from panel import status_feed as feed
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            state = root / 'visualizer_state'
+            state.write_text('processing')
+            (root / 'recording_status').write_text('false')
+
+            def wake():
+                state.write_text('idle')
+                yield
+                raise RuntimeError('stop')
+
+            with patch.object(feed.IdleWatch, 'arm', return_value=None), \
+                    patch.object(feed.IdleWatch, 'wait', side_effect=wake()) as wait, \
+                    patch.object(feed.time, 'sleep', side_effect=AssertionError('polling')), \
+                    patch('builtins.print') as output:
+                with self.assertRaisesRegex(RuntimeError, 'stop'):
+                    feed.run(root)
+                self.assertEqual(wait.call_count, 2)
+                self.assertIn('"idle"', output.call_args.args[0])
+
     def test_mic_error_waits_until_marker_expires(self):
         from panel import status_feed as feed
 
