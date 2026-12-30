@@ -23,6 +23,18 @@ class Editing(unittest.TestCase):
                     self.assertEqual(result.returncode, 1)
                     self.assertEqual(result.stderr, 'Команда wl-paste не найдена. Проверьте установку wl-clipboard и PATH\n')
 
+    @unittest.skipUnless(os.name == 'posix', 'Requires POSIX execute permissions')
+    def test_non_executable_wl_paste(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / 'wl-paste').touch(mode=0o600)
+            result = subprocess.run(
+                [sys.executable, str(Path(edit.__file__).resolve())],
+                cwd=directory, env={'PATH': directory},
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stderr, 'Нет прав на запуск wl-paste. Проверьте права на выполнение команды\n')
+
     @unittest.skipUnless(os.name == 'posix', 'Requires executable scripts on PATH')
     def test_selection_timeout(self):
         with tempfile.TemporaryDirectory() as directory:

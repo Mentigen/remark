@@ -100,6 +100,8 @@ def main():
             sys.exit('За 3 секунды не удалось прочитать выделение. Выделите текст ещё раз и повторите попытку')
         except FileNotFoundError:
             sys.exit('Команда wl-paste не найдена. Проверьте установку wl-clipboard и PATH')
+        except PermissionError:
+            sys.exit('Нет прав на запуск wl-paste. Проверьте права на выполнение команды')
         if len(raw) > MAX_SELECTION_BYTES:
             size = f'{len(raw):_}'.replace('_', '\u202f')
             limit = f'{MAX_SELECTION_BYTES:_}'.replace('_', '\u202f')
