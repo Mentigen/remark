@@ -143,8 +143,8 @@ def desktop(test=None):
             self.recovery.setReadOnly(True)
             self.pending.currentIndexChanged.connect(lambda _: self.recovery.setPlainText(self.pending.currentData() or ''))
             self.recovery.setMaximumHeight(110)
-            self.copy_recovery = QPushButton('Скопировать новую диктовку')
-            self.dismiss_recovery = QPushButton('Закрыть новую диктовку')
+            self.copy_recovery = QPushButton('Скопировать выбранную диктовку')
+            self.dismiss_recovery = QPushButton('Закрыть выбранную диктовку')
             for widget in (self.pending, self.recovery, self.copy_recovery, self.dismiss_recovery):
                 box.addWidget(widget)
                 widget.hide()
@@ -490,7 +490,7 @@ def desktop(test=None):
                 self.raise_()
                 if text:
                     self.recover(text)
-                    self.status.setText('Не удалось вставить. Скопируй новую диктовку и нажми ⌘V')
+                    self.status.setText('Не удалось вставить. Скопируй выбранную диктовку и нажми ⌘V')
                     return
             if text and self.result.document().isModified() and self.result.toPlainText():
                 self.recover(text)

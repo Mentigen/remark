@@ -33,7 +33,7 @@ def check(app, win, timer):
     win.result.setPlainText('Гамма')
     win.hold = Mock()
     win.hold.deliver.return_value = False
-    for text in ('Альфа', 'Бета'):
+    for text in ('А', 'Б'):
         win.hold.active = True
         win.display(text, True)
         win.hold.deliver.assert_called_once_with(text)
@@ -45,14 +45,23 @@ def check(app, win, timer):
                 win.recovery.isVisible(), win.recovery.toPlainText(),
                 win.result.toPlainText(), win.status.text())
 
-    assert snapshot() == (2, True, 'Бета', True, 'Бета', 'Гамма',
-                          'Не удалось вставить. Скопируй новую диктовку и нажми ⌘V')
+    assert snapshot() == (2, True, 'Б', True, 'Б', 'Гамма',
+                          'Не удалось вставить. Скопируй выбранную диктовку и нажми ⌘V')
+    win.pending.setCurrentIndex(0)
+    assert win.copy_recovery.text() == 'Скопировать выбранную диктовку'
+    assert win.dismiss_recovery.text() == 'Закрыть выбранную диктовку'
+    clipboard = Mock()
+    app.clipboard = Mock(return_value=clipboard)
+    win.copy_recovery.click()
+    clipboard.setText.assert_called_once_with('А')
+    assert snapshot() == (2, True, 'А', True, 'А', 'Гамма',
+                          'Не удалось вставить. Скопируй выбранную диктовку и нажми ⌘V')
     win.dismiss_recovery.click()
     first = snapshot()
     win.dismiss_recovery.click()
     last = snapshot()
     assert last == (0, False, None, False, '', 'Гамма', 'Черновик не изменён'), last
-    assert first == (1, True, 'Альфа', True, 'Альфа', 'Гамма', 'Осталась 1 диктовка'), first
+    assert first == (1, True, 'Б', True, 'Б', 'Гамма', 'Осталась 1 диктовка'), first
 
     for count, expected in [(2, 'Осталось 2 диктовки'), (5, 'Осталось 5 диктовок')]:
         while win.pending.count() <= count:
