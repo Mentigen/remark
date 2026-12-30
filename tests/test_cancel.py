@@ -103,13 +103,15 @@ class Cancellation(unittest.TestCase):
                         self.assertFalse(win.abort_timer.isActive())
                     cancelled = QSignalSpy(win.rec.finished)
                     decode.reset_mock()
-                    before = len(win.buffer)
+                    self.assertEqual(len(win.buffer), 6400)
                     with patch.object(win.overlay, 'feed') as feed, patch.object(win.level, 'setValue') as level:
                         win.abort()
+                        with self.subTest('immediately after abort'):
+                            self.assertEqual(len(win.buffer), 0)
                         for _ in range(10):
                             win.consume(b'AB' * 1600)
                         self.assertFalse(cancelled)
-                        self.assertEqual(len(win.buffer), before)
+                        self.assertEqual(len(win.buffer), 0)
                         feed.assert_not_called()
                         level.assert_not_called()
                     try:

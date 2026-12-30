@@ -416,6 +416,7 @@ def desktop(test=None):
                 return
             if self.cancel.isEnabled() and not self.discard:
                 self.discard = True
+                self.buffer.clear()
                 self.stop()
 
         def kill_cancelled(self):

@@ -307,7 +307,16 @@ class Audio(unittest.TestCase):
             self.assertTrue(w.cancel.isEnabled())
             if active:
                 old.state.return_value = mac.QAudio.State.ActiveState
-                w.abort()
+                self.assertIsNone(mic.pending)
+                self.assertEqual(w.buffer, pcm)
+                finish = mic.finish
+
+                def check_finish():
+                    self.assertEqual(len(w.buffer), 0)
+                    finish()
+
+                with patch.object(mic, 'finish', check_finish):
+                    w.abort()
                 w.status.setText.assert_called_with('Запись отменена')
                 self.assertEqual(w.buffer, b'')
                 w.decode.start.assert_not_called()
