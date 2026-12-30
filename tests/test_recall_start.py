@@ -137,14 +137,45 @@ class RecallStart(unittest.TestCase):
             self.assertEqual(result.stderr.strip(), message)
             self.assertEqual(self.calls.read_text(), expected + '\n')
 
-    def test_command_length_includes_newline(self):
-        def request(data):
-            with socket.socket(socket.AF_UNIX) as client:
-                client.settimeout(4)
-                client.connect(recall.endpoint())
-                client.sendall(data)
-                return client.recv(16)
+    def request(self, data):
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(4)
+            client.connect(recall.endpoint())
+            client.sendall(data)
+            return client.recv(16)
 
+    def test_clear_during_start(self):
+        self.check_clear_during_start(False)
+
+    def test_remember_after_clear_during_start(self):
+        self.check_clear_during_start(True)
+
+    def check_clear_during_start(self, add_after_clear):
+        def start():
+            started = self.start()
+            self.pause()
+            return started
+
+        self.replace(recall, 'recent', recall.Recent(limit=2))
+        self.replace(recall, '_start_server', start)
+        first = self.launch('А')
+        self.assertTrue(self.ready.wait(3))
+        with patch.object(subprocess, 'run') as copy:
+            self.assertEqual(self.request(b'clear\n'), b'ok')
+            if add_after_clear:
+                recall.remember('Б')
+            self.resume.set()
+            self.join(first)
+            if add_after_clear:
+                self.assertEqual(self.request(b'1\n'), b'ok')
+                copy.assert_called_once_with(['wl-copy'], input='Б'.encode(), check=True, timeout=3)
+                copy.reset_mock()
+                self.assertEqual(self.request(b'2\n'), b'empty')
+            else:
+                self.assertEqual(self.request(b'1\n'), b'empty')
+            copy.assert_not_called()
+
+    def test_command_length_includes_newline(self):
         history = recall.Recent(limit=10)
         self.replace(recall, 'recent', history)
         entries = [f'entry-{i}' for i in range(10)]
@@ -152,12 +183,12 @@ class RecallStart(unittest.TestCase):
             recall.remember(entry)
 
         with patch.object(subprocess, 'run') as copy:
-            self.assertEqual(request(b' ' * 31 + b'10\n'), b'')
+            self.assertEqual(self.request(b' ' * 31 + b'10\n'), b'')
             copy.assert_not_called()
             self.assertEqual([history.get(i) for i in range(10)], entries)
             for command in (b'10\n', b' ' * 29 + b'10\n'):
                 copy.reset_mock()
-                self.assertEqual(request(command), b'ok')
+                self.assertEqual(self.request(command), b'ok')
                 copy.assert_called_once_with(['wl-copy'], input=entries[9].encode(),
                                              check=True, timeout=3)
 

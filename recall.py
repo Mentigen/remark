@@ -119,7 +119,10 @@ def _serve(server):
                     continue
                 command = command.strip()
                 if command == b'clear':
-                    recent.clear()
+                    with state_lock:
+                        recent.clear()
+                        if pending is not None:
+                            pending.clear()
                     client.sendall(b'ok')
                     continue
                 if not command.isdigit():
