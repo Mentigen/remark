@@ -120,6 +120,7 @@ def retain(audio, rate):
 
 
 def replay(model):
+    from formatting import clean_unknown
     import numpy as np
     os.environ["HF_HUB_OFFLINE"] = "1"
     import onnx_asr
@@ -133,6 +134,7 @@ def replay(model):
     engine = onnx_asr.load_model(model, quantization='int8')
     text = engine.recognize(np.frombuffer(data[4:], dtype='<f4'), sample_rate=int.from_bytes(data[:4], 'big'))
     del data
+    text = clean_unknown(text)
     if text and subprocess.run(['zenity','--text-info','--title=Remark','--ok-label=Скопировать'],
                                input=text.encode()).returncode == 0:
         subprocess.run(['wl-copy'], input=text.encode(), check=True)

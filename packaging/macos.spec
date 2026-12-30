@@ -5,7 +5,7 @@ root = Path(SPECPATH).parent
 version = (root/'VERSION').read_text().strip()
 data, binaries, imports = collect_all('onnx_asr')
 binaries.append((os.environ['REMARK_FOCUS'], '.'))
-data.extend([(str(root/name), '.') for name in ('VERSION','allowed_signers')])
+data.extend([(str(root/name), '.') for name in ('VERSION','allowed_signers','technical-ru.txt')])
 for package in ('onnx-asr','onnxruntime','huggingface_hub'):
     data += copy_metadata(package)
 a = Analysis([str(root/'standalone.py')], pathex=[str(root)], datas=data, binaries=binaries,

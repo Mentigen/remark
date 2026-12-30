@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import re
 
+import technical
+
 
 def settings():
     root = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')
@@ -14,23 +16,48 @@ def settings():
     return data if isinstance(data, dict) else {}
 
 
-def format_text(text, app, options):
+def app_mode(app, options):
     apps = options.get('apps')
-    mode = apps.get(app) if isinstance(apps, dict) else None
+    return apps.get(app) if isinstance(apps, dict) else None
+
+
+def technical_enabled(app, options):
+    return options.get('technical') is True and app_mode(app, options) != 'literal'
+
+
+# Parakeet vocabulary ID 0. Match the placeholder, not a spoken 'unk' or other tags.
+_UNKNOWN = re.compile(r'(?i)(?<![ \t])([,;:]?)[ \t]*(?:<[ \t]*unk[ \t]*>[ \t]*([,.;:!?…]+[ \t]*)?)+')
+
+
+def clean_unknown(text):
+    """Remove only ASR gaps and the whitespace immediately adjacent to them."""
+    if not text or '<' not in text:
+        return text
+
+    def gap(match):
+        left = text[match.start()-1] if match.start() else '\n'
+        right = text[match.end()] if match.end() < len(text) else '\n'
+        if left in '\r\n([{«“':
+            return ''
+        mark = (match[2] or match[1]).rstrip()
+        if left in '.!?…':
+            mark = ''
+        if right in '\r\n,.;:!?…)]}»”':
+            return mark
+        # Never fuse two words, or guess what the speaker meant.
+        return mark + ' '
+
+    return _UNKNOWN.sub(gap, text)
+
+
+def format_text(text, app, options, *, recent=()):
+    text = clean_unknown(text)
+    mode = app_mode(app, options)
     if mode == 'literal':
         return text
-    if options.get('technical') is True:
-        text = re.sub(r'(?i)\bпул+[- ]?реквест\b', 'pull request', text)
-        text = re.sub(r'(?i)\b(запусти|запустить) +гид(?= +(?:и +(?:проверь|открой)|status|pull|push|fetch|diff|log)\b)', r'\1 Git', text)
+    use_terms = options.get('technical') is True and not technical.protected(text)
     text = spoken(text, options)
-    vocab = options.get('vocabulary')
-    if isinstance(vocab, dict):
-        terms = {k.lower(): v for k, v in vocab.items()
-                 if k and isinstance(v, str) and v and not any(ord(c) < 32 for c in v)}
-        if terms:
-            keys = sorted(terms, key=len, reverse=True)
-            pattern = r'(?<!\w)(?:' + '|'.join(map(re.escape, keys)) + r')(?!\w)'
-            text = re.sub(pattern, lambda m: terms.get(m[0].lower(), m[0]), text, flags=re.I)
+    text = _vocabulary(text, options.get('vocabulary'), use_terms, recent)
     if mode not in ('chat', 'prose') or not text.strip():
         return text
     body = text.rstrip()
@@ -50,6 +77,77 @@ def format_text(text, app, options):
     return body + suffix
 
 
+def _vocabulary(text, vocab, use_terms, recent):
+    def expand(fragment):
+        return technical.expand(fragment, recent) if use_terms else fragment
+
+    if isinstance(vocab, dict):
+        terms = {k.lower(): v for k, v in vocab.items()
+                 if k and isinstance(v, str) and v and not any(ord(c) < 32 for c in v)}
+        if terms:
+            keys = sorted(terms, key=len, reverse=True)
+            pattern = r'(?<!\w)(?:' + '|'.join(map(re.escape, keys)) + r')(?!\w)'
+            # Keep custom phrases and their replacements out of the built-in matcher.
+            result = []
+            pos = 0
+            for match in re.finditer(pattern, text, flags=re.I):
+                result.append(expand(text[pos:match.start()]))
+                result.append(terms.get(match[0].lower(), match[0]))
+                pos = match.end()
+            return ''.join(result) + expand(text[pos:])
+    return expand(text)
+
+
+# Explicit retractions only. Parakeet can put sentence boundaries inside the cue.
+_PAUSE = r'[ \t,.!…:–—-]+'
+_RETRACTION = re.compile(r'(?i)\b(?:(?:в[ \t]+смысле|ой|нет|точнее|вернее)' + _PAUSE +
+                         r'){1,4}не[ \t]+так\b' + _PAUSE + r'(?=[а-яё])')
+_LEAD = re.compile(r'(?i)(?:чтобы?|можешь|можете|можно|давай(?:те)?|я (?:хочу|имела? в виду)|'
+                   r'мне (?:нужно|надо)|(?:оставь|поставь|добавь|открой|сделай|проверь|запиши|'
+                   r'перенеси|отправь|покажи|убери|напиши|удали)(?:те)?)\b')
+_EXISTENTIAL = re.compile(r'(?i)^(?:то есть[, \t]+)?(?:там |здесь |у (?:меня|нас) )?(?:больше )?'
+                          r'(?:не )?(?:было|были|была|был|остались|осталось)\b')
+
+
+def _repair_retractions(text):
+    """Keep the new wording when both sides identify a short, local restart."""
+    result = []
+    pos = 0
+    for cue in _RETRACTION.finditer(text):
+        new = text[cue.end():cue.end() + 120]
+        lead = _LEAD.match(new)
+        if not lead or not re.match(r'[, \t]+\w', new[lead.end():]):
+            continue
+        # Do not mistake a dialogue ("...? Нет, не так") for a restart.
+        # An explicit "ой, ..." can also retract a spoken question.
+        left = text[max(pos, cue.start() - 240):cue.start()]
+        boundary = ' \t,.!…–—-' + ('?' if cue[0].lower().startswith('ой') else '')
+        trimmed = left.rstrip(boundary)
+        old = re.split(r'[.!?…;:\r\n]', trimmed)[-1].lstrip()
+        if not old or len(old) > 160:
+            continue
+        start = cue.start() - (len(left) - len(trimmed)) - len(old)
+        if lead[0].lower() in ('чтобы', 'чтоб'):
+            # Keep the main clause ("Сделай так, ..."). A standalone negative
+            # existential can be restarted with an explicit "чтобы были ...".
+            anchors = list(re.finditer(r'(?i)\bчтобы?\b', old))
+            if anchors:
+                start += anchors[-1].start()
+                old = old[anchors[-1].start():]
+            elif not (_EXISTENTIAL.match(old) and _EXISTENTIAL.match(new[lead.end():].lstrip())):
+                continue
+        else:
+            first = _LEAD.match(old)
+            if not first or first[0].lower() != lead[0].lower():
+                continue
+        if len(old.split()) < 2 or re.search(r'(?i),\s*(?:а|но|и|затем|потом)\b', old):
+            continue
+        result.append(text[pos:start])
+        result.append(new[0].upper() if old[0].isupper() else new[0].lower())
+        pos = cue.end() + 1
+    return ''.join(result) + text[pos:]
+
+
 def spoken(text, options):
     if options.get('commands') is True:
         text = re.sub(r'(?i)\bремарк[,]?\s+с большой буквы\s+(\w)',
@@ -62,7 +160,8 @@ def spoken(text, options):
             for boundary in re.finditer(r'(?<=[.!?])\s+', text.rstrip()):
                 end = boundary.start()
             text = ' '.join(filter(None, (text[:end], rest.lstrip())))
-    if options.get('corrections') is True:
+    if options.get('corrections') is True and not technical.protected(text):
+        text = _repair_retractions(text)
         text = re.sub(r'(?i)\b(в|на|к)[ \t\u00a0]+(?:C\+\+|C#|\w+)[,]?[ \t\u00a0]+ой[,]?[ \t\u00a0]+\1[ \t\u00a0]+(\w+)\b',
                       r'\1 \2', text)
     return text

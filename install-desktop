@@ -6,7 +6,7 @@ v=$(cat VERSION)
 command -v parecord >/dev/null
 command -v zenity >/dev/null
 mkdir -p "$base/$v" "$HOME/.local/bin" "${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-cp portable.py standalone.py preferences.py formatting.py vocabulary.py "$base/$v/"
+cp portable.py standalone.py preferences.py formatting.py technical.py technical-ru.txt vocabulary.py "$base/$v/"
 python3 -m venv "$base/$v/venv"
 py=$base/$v/venv/bin/python
 "$py" -m pip install 'onnx-asr[cpu,hub]==0.12.0' 'PyQt6>=6.6,<7'

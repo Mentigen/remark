@@ -1,6 +1,6 @@
 """One speculative local decode per pause. No microphone data on disk."""
 import threading
-from formatting import settings
+from formatting import clean_unknown, settings
 
 
 def quiet(samples):
@@ -65,7 +65,7 @@ class Session:
                     recent.serve()
                     with recent.lock:
                         if not self.done.is_set():
-                            recent.preview = self.result[-140:]
+                            recent.preview = clean_unknown(self.result)[-140:]
             except Exception:
                 return
 
@@ -100,5 +100,5 @@ def finish(session, decode, audio, **kwargs):
         audio = endpoint(audio, session.rate)
         if (session.result and session.language == kwargs.get('language_override') and
                 session.rate == kwargs['sample_rate'] and reusable(session.audio, audio)):
-            return session.result
-    return decode(audio, **kwargs)
+            return clean_unknown(session.result)
+    return clean_unknown(decode(audio, **kwargs))

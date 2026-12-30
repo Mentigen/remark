@@ -91,9 +91,19 @@ Optional `~/.config/remark-linux/preferences.json` (or under XDG_CONFIG_HOME), r
 }
 ```
 
+### Russian technical names
+
+The existing **Технические термины** switch (`"technical": true`, on by default in Desktop) recognizes Russian pronunciations such as «гит хаб экшнс» → `GitHub Actions` and «эс эс эйч» → `SSH`. Matching is local, uses the longest phrase, and gives personal replacements priority. Literal mode skips formatting. Quotes, URLs, paths and command-like input can suppress the built-in dictionary for the whole utterance. Use literal mode for shells.
+
+Ambiguous names need a cue in the same sentence: «скрипт на питоне» → `скрипт на Python`, but «питон в зоопарке» stays unchanged. For follow-up requests like «обнови питон», Remark can also use a small set of known product IDs from the last four minutes. These hints stay in memory, not in the profile. On Hyprland they come from successful pastes and reset on a different target; Desktop keeps hints within its editor, not in external hold mode or command-line transcription. This feature does not capture edits, record audio or save transcripts.
+
+To add a shared name, edit `technical-ru.txt` (`Name|spoken form|another form`). Lines starting with `@` list abbreviations whose spoken letter names are generated. Run `python3 -m unittest discover -s tests` to check aliases and conflicts.
+
 ## Spoken edits
 
-Add `"commands": true` to preferences for «ремарк новый абзац», «ремарк с большой буквы слово» or «ремарк удали последнее предложение». The last command removes only the preceding sentence from the current utterance, never existing document text. Set `"corrections": true` separately to collapse a repeated preposition pattern such as «в пятницу, ой, в четверг». Disable both for verbatim dictation. Avoid command mode for shells. Undo inserted text using the target editor's undo function
+Recognition placeholders (`<unk>`) are discarded before formatting, including in literal mode. Missing words are not guessed. The built-in dictionary matches explicit aliases, not phonetic lookalikes: «постоянно» and «класть» stay Russian, while «постман» maps to `Postman` when technical names are enabled.
+
+Add `"commands": true` to preferences for «ремарк новый абзац», «ремарк с большой буквы слово» or «ремарк удали последнее предложение». The last command removes only the preceding sentence from the current utterance, never existing document text. Set `"corrections": true` separately to collapse a repeated preposition pattern such as «в пятницу, ой, в четверг». This also handles short explicit restarts in the same take: «Можешь открыть. Ой, не так. Можешь сохранить?» → «Можешь сохранить?» and «Я хочу, чтобы было два, нет, нет, не так, чтобы было три» → «Я хочу, чтобы было три». It does not interpret a bare «нет» as a deletion. Disable both for verbatim dictation. Avoid command mode for shells. Undo inserted text using the target editor's undo function
 
 ## Optional history
 

@@ -18,8 +18,8 @@ case ${1:-} in
     ln -s "$up/config" "$up/share" "$work/"
     (cd "$work" && sha256sum -c "$src/upstream.sha256")
     patch --batch --fuzz=0 -p1 -d "$work" < focus.patch
-    cp actions.py cursor.py early.py guard.py paste_keys.py recall.py formatting.py "$work/lib/src/"
-    python3 -m py_compile "$work/lib/main.py" "$work/lib/src/"{early,text_injector,guard,paste_keys,recall,formatting}.py "$work/panel/status_feed.py"
+    cp actions.py cursor.py early.py guard.py paste_keys.py recall.py formatting.py technical.py technical-ru.txt "$work/lib/src/"
+    python3 -m py_compile "$work/lib/main.py" "$work/lib/src/"{early,text_injector,guard,paste_keys,recall,formatting,technical}.py "$work/panel/status_feed.py"
     mv -T "$work" "$root/releases/$version" ;;
   use)
     version=${2:?specify a built version}

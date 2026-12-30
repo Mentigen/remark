@@ -231,3 +231,50 @@ class Format(unittest.TestCase):
         self.assertEqual(join_context('да', '('), 'да')
         self.assertEqual(join_context('да', '\n'), 'Да')
         self.assertEqual(field_tail({'class':'kitty'}, ['writer']), '')
+
+
+class DictationCleanup(unittest.TestCase):
+    def test_unknown_spacing(self):
+        for raw, expected in (
+            ('Куда <unk> класть?', 'Куда класть?'), ('Вот<unk>текст', 'Вот текст'),
+            ('<UNK>. Да <unk>!', 'Да!'), ('Нет, <unk>, не так.', 'Нет, не так.'),
+            ('Кто <unk> <unk>?', 'Кто?'), ('Пример, <unk>.', 'Пример.'),
+            ('А.\n<unk> Б.', 'А.\nБ.'), ('x  y  < unk >  z', 'x  y z'),
+            ('<unk>, <unk>.', ''), ('<unk><unk>', ''),
+            ('<b>текст</b> <unknown> unk <unk>', '<b>текст</b> <unknown> unk'),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(format_text(raw, '', {}), expected)
+                self.assertEqual(format_text(raw, 'term', {'apps': {'term': 'literal'}}), expected)
+
+    def test_unknown_before_dictionary(self):
+        self.assertEqual(format_text('Проверь <unk> гитхаб.', '', {'technical': True}), 'Проверь GitHub.')
+
+    def test_new_request(self):
+        for raw, expected in (
+            ('Готово. Можешь открыть? Ой, точнее, не так. можешь сохранить?', 'Готово. Можешь сохранить?'),
+            ('Оставь две копии, ой нет не так, оставь не больше одной.', 'Оставь не больше одной.'),
+            ('Там больше не было старых писем, в смысле, нет, нет, не так, чтобы были только мои.',
+             'Чтобы были только мои.'),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(format_text(raw, '', {'corrections': True}), expected)
+                self.assertEqual(format_text(raw, '', {}), raw)
+                self.assertEqual(format_text(raw, 'term', {'corrections': True, 'apps': {'term': 'literal'}}), raw)
+
+    def test_keep_main_clause(self):
+        for cue in [', в смысле, нет, нет, не так, чтобы', '. В смысле нет. Нет, не так. Чтобы',
+                    ' в смысле нет нет не так чтобы', ', нет-нет, не так — чтобы']:
+            with self.subTest(cue=cue):
+                raw = 'Я хочу, чтобы не было старых писем' + cue + ' были только мои.'
+                self.assertEqual(format_text(raw, '', {'corrections': True}), 'Я хочу, чтобы были только мои.')
+
+    def test_do_not_guess(self):
+        for raw in ('Я не так понял.', 'Нет, нет, не так быстро.', 'Я не хочу, чтобы ты уходил.',
+                    'Можешь открыть. Ой, не так.', 'Можешь открыть. Нет, не так. Давай подумаем.',
+                    'Можешь удалить? Нет, не так. Можешь повторить?',
+                    'Давай обсудим.\nОй, не так, давай отложим.',
+                    '«Перенеси на вечер, ой, не так, перенеси на утро».',
+                    'Цитирую: давай сюда, ой, не так, давай туда.'):
+            with self.subTest(raw=raw):
+                self.assertEqual(format_text(raw, '', {'corrections': True}), raw)

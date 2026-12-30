@@ -16,6 +16,10 @@ contents:
     dst: /usr/share/remark-desktop/preferences.py
   - src: ./formatting.py
     dst: /usr/share/remark-desktop/formatting.py
+  - src: ./technical.py
+    dst: /usr/share/remark-desktop/technical.py
+  - src: ./technical-ru.txt
+    dst: /usr/share/remark-desktop/technical-ru.txt
   - src: ./VERSION
     dst: /usr/share/remark-desktop/VERSION
   - src: ./install-desktop

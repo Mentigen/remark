@@ -1,8 +1,12 @@
 import json, os, re, subprocess, threading, time
 from pathlib import Path
+from technical import RecentTerms
 from recall import remember
 from paste_keys import resolve
-from formatting import format_text, settings, field_tail, join_context
+from formatting import format_text, settings, field_tail, join_context, technical_enabled
+
+_topics = RecentTerms()
+
 
 def focused():
     try:
@@ -81,7 +85,11 @@ def paste(injector, text, target):
 
 def _paste(injector, text, target):
     prefs = settings()
-    text = format_text(text, (target or {}).get("class"), prefs)
+    app = (target or {}).get('class')
+    use_terms = technical_enabled(app, prefs)
+    scope = (target.get('pid'), target.get('address')) if target and use_terms else None
+    recent = _topics.active(scope)
+    text = format_text(text, app, prefs, recent=recent)
     if not text.strip():
         return False
     chord = resolve(injector, target, matches) if target else None
@@ -110,4 +118,6 @@ def _paste(injector, text, target):
     except (OSError, subprocess.SubprocessError, RuntimeError):
         # Never retry a dispatch or disclose the text in diagnostics.
         print('[Remark] Clipboard or dispatch failed', flush=True)
+    if pasted and use_terms:
+        _topics.note(scope, text)
     return pasted or offer(text)

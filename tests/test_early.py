@@ -9,6 +9,14 @@ except ImportError:
 
 @unittest.skipIf(np is None, 'requires numpy in recognition environment')
 class Pause(unittest.TestCase):
+    def test_clean_unknown_before_injection(self):
+        audio = np.array([.32, .21, 0.])
+        session = Mock(audio=audio, rate=16000, language=None, result='Текст <unk> готов.')
+        decode = Mock(return_value='<unk>.')
+        self.assertEqual(finish(session, decode, audio, sample_rate=16000), 'Текст готов.')
+        decode.assert_not_called()
+        self.assertEqual(finish(None, decode, audio, sample_rate=16000), '')
+
     def test_silence_only(self):
         prefix = np.array([.32, .21, 0.])
         s = Mock(audio=prefix, rate=16000, language=None, result='first')

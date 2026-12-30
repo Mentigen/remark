@@ -6,7 +6,8 @@ import sys
 import wave
 from pathlib import Path
 from portable import meter, import_profile, export_profile
-from formatting import format_text, settings
+from formatting import format_text, settings, technical_enabled
+from technical import RecentTerms
 
 MAC = sys.platform == 'darwin'
 RATE = 16000
@@ -23,14 +24,20 @@ def read_wave(path):
         return w.readframes(w.getnframes())
 
 
-def recognize(raw, engine):
+def recognize(raw, engine, topics=None):
     import numpy as np
     signal_data = np.frombuffer(raw, dtype='<i2').astype('float32') / 32768
     if not len(signal_data) or not np.any(signal_data):
         return ''
     options = {'technical': True, **settings()}
-    return format_text(engine.recognize(signal_data, sample_rate=RATE).strip(),
-                       'remark-desktop', options)
+    app = 'remark-desktop'
+    use_terms = technical_enabled(app, options)
+    recent = topics.active(app if use_terms else None) if topics else ()
+    result = format_text(engine.recognize(signal_data, sample_rate=RATE).strip(),
+                         app, options, recent=recent)
+    if topics and use_terms and result:
+        topics.note(app, result)
+    return result
 
 
 def load_model():
@@ -67,11 +74,17 @@ def desktop(test=None):
         engine = None
         raw = b''
 
+        def __init__(self, parent):
+            super().__init__(parent)
+            self.topics = RecentTerms()
+            self.external = False
+
         def run(self):
             try:
                 if self.engine is None:
                     self.engine = load_model()
-                self.ready.emit(recognize(self.raw, self.engine), True)
+                topics = None if self.external else self.topics
+                self.ready.emit(recognize(self.raw, self.engine, topics), True)
             except Exception:
                 self.ready.emit('', False)
             finally:
@@ -434,6 +447,8 @@ def desktop(test=None):
             self.buffer.clear()
             self.status.setText('Распознавание')
             self.record.setEnabled(False)
+            # Hold mode can deliver to different apps. Never share editor context.
+            self.decode.external = bool(self.hold and self.hold.active)
             self.decode.start()
 
         def dismiss(self):

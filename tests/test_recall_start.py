@@ -244,7 +244,6 @@ class RecallStart(unittest.TestCase):
 
         self.replace(recall, '_start_server', start)
         self.replace(guard, 'settings', lambda: {})
-        self.replace(guard, 'format_text', lambda text, *_: text)
         self.replace(guard, 'resolve', lambda *_: 'ctrl+v')
         self.replace(guard, 'focused', lambda: None)
         self.replace(guard, 'field_tail', Mock(side_effect=AssertionError))
