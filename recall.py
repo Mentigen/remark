@@ -138,12 +138,14 @@ def remember(text):
         if running:
             recent.add(text, expires_at)
             return
-        pending = (text, expires_at)
+        if pending is None:
+            pending = deque(maxlen=recent.items.maxlen)
+        pending.append((text, expires_at))
         if starting:
             return
         starting = True
 
-    # Let other callers replace pending while the socket is being opened.
+    # Let other callers queue results while the socket is being opened.
     with startup:
         started = False
         try:
@@ -152,7 +154,8 @@ def remember(text):
             with state_lock:
                 try:
                     if started:
-                        recent.add(*pending)
+                        for entry, deadline in pending:
+                            recent.add(entry, deadline)
                         running = True
                 finally:
                     pending = None

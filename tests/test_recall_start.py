@@ -237,6 +237,27 @@ class RecallStart(unittest.TestCase):
                 self.resume.set()
             self.assertEqual(client.recv(16), b'ok')
 
+    def test_history_during_start(self):
+        history = self.replace(recall, 'recent', recall.Recent(limit=2))
+        clock = self.replace(recall, '_now', Mock(return_value=0))
+
+        def start():
+            self.pause()
+            return self.start()
+
+        self.replace(recall, '_start_server', start)
+        first = self.launch('А')
+        self.assertTrue(self.ready.wait(3))
+        clock.return_value = 8
+        self.join(self.launch('Б'))
+        self.resume.set()
+        self.join(first)
+
+        for now, expected in [(8, ('Б', 'А')), (300, ('Б', None)), (308, (None, None))]:
+            with self.subTest(now=now):
+                clock.return_value = now
+                self.assertEqual((history.get(0), history.get(1)), expected)
+
     def test_focus_change_during_start(self):
         def start():
             self.pause()
