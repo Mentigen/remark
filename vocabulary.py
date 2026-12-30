@@ -18,12 +18,16 @@ else:
 MAX_FILE_BYTES = 1 << 20
 
 
+class DuplicateKeyConflict(ValueError):
+    pass
+
+
 def import_pairs(pairs):
     words = {}
     for key, value in pairs:
         if key in words and (type(words[key]) is not type(value)
                              or not same_preferences(words[key], value)):
-            raise ValueError('Conflict: review vocabulary before importing')
+            raise DuplicateKeyConflict('Conflict: review vocabulary before importing')
         words[key] = value
     return words
 

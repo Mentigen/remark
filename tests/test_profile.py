@@ -58,6 +58,43 @@ class Profile(unittest.TestCase):
             with TemporaryDirectory() as root, patch.dict('os.environ', XDG_CONFIG_HOME=root):
                 settings = Path(root) / 'remark-linux/preferences.json'
                 settings.parent.mkdir()
+                def click_export(dialog):
+                    dialogs.append(dialog.windowTitle())
+                    button = next(b for b in dialog.findChildren(QPushButton) if b.text() == 'Экспорт настроек текста и словаря')
+                    button.click()
+                    return 0
+
+                conflict = 'Не удалось прочитать настройки. У одного ключа разные значения. Проверьте preferences.json'
+                for raw, message in (
+                    (b'{"commands":true,"commands":false}', conflict),
+                    (b'{"commands":false,"commands":true}', conflict),
+                    (b'{"commands":true,"commands":true}', None),
+                    (b'{', 'Не удалось прочитать настройки. Проверьте preferences.json'),
+                ):
+                    with self.subTest(raw=raw), TemporaryDirectory() as folder:
+                        target = Path(folder) / 'export.json'
+                        settings.write_bytes(raw)
+                        bak = settings.with_suffix('.json.bak')
+                        bak.write_bytes(b'{"commands":false}')
+                        with (
+                            patch.object(QDialog, 'exec', click_export),
+                            patch.object(QFileDialog, 'getSaveFileName', return_value=(str(target), '')) as choose,
+                            patch.object(QMessageBox, 'warning') as warning,
+                        ):
+                            dialogs = []
+                            win.configure()
+                        self.assertEqual(settings.read_bytes(), raw)
+                        self.assertEqual(bak.read_bytes(), b'{"commands":false}')
+                        if message:
+                            self.assertEqual(dialogs, [])
+                            choose.assert_not_called()
+                            self.assertFalse(target.exists())
+                            warning.assert_called_once_with(win, 'Настройки', message)
+                        else:
+                            warning.assert_not_called()
+                            self.assertEqual(dialogs, ['Настройки текста'])
+                            self.assertIs(vocabulary.load(target)['options']['commands'], True)
+
                 original = b'{"commands":false,"vocabulary":{}}'
                 profile = Path(root) / 'profile.json'
                 for second in ('два', 'один'):

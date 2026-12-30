@@ -185,10 +185,19 @@ def desktop(test=None):
 
         def configure(self):
             from preferences import OPTIONS
-            from vocabulary import PreferencesChanged, import_pairs, load, save
+            from vocabulary import DuplicateKeyConflict, PreferencesChanged, import_pairs, load, save
             path = Path(os.getenv('XDG_CONFIG_HOME') or Path.home()/'.config')/'remark-linux'/'preferences.json'
             try:
-                old = load(path) if path.exists() else {}
+                old = load(path, object_pairs_hook=import_pairs) if path.exists() else {}
+            except DuplicateKeyConflict:
+                QMessageBox.warning(self, 'Настройки', 'Не удалось прочитать настройки. '
+                                    'У одного ключа разные значения. Проверьте preferences.json')
+                return
+            except (OSError, ValueError):
+                QMessageBox.warning(self, 'Настройки', 'Не удалось прочитать настройки. Проверьте preferences.json')
+                return
+
+            try:
                 dialog = QDialog(self)
                 dialog.setWindowTitle('Настройки текста')
                 layout = QVBoxLayout(dialog)
